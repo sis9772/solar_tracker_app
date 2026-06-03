@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../models/solar_data.dart';
+import '../screens/alerts_logs_view.dart';
 
 class WebSocketService extends ChangeNotifier {
   // ESP32의 SoftAP 기본 IP 및 WebSocket 엔드포인트
@@ -23,6 +24,27 @@ class WebSocketService extends ChangeNotifier {
   double _totalEnergyWh = 0.0;
   double get totalEnergyWh => _totalEnergyWh;
 
+  final List<SystemLog> _logs = [];
+  final List<SystemLog> _alerts = [];
+
+  List<SystemLog> get logs => _logs.reversed.toList();     // 최신순 정렬
+  List<SystemLog> get alerts => _alerts.reversed.toList(); // 최신순 정렬
+
+  int _lastErrCode = 0; // 에러 중복 기록 방지용
+
+  // 💡 로그/알림 추가 헬퍼 함수
+  void addLog(String title, String desc) {
+    _logs.add(SystemLog(timestamp: DateTime.now(), title: title, description: desc));
+    if (_logs.length > 100) _logs.removeAt(0); // 메모리 관리 (최대 100개)
+    notifyListeners();
+  }
+
+  void addAlert(String title, String desc, {bool isError = true}) {
+    _alerts.add(SystemLog(timestamp: DateTime.now(), title: title, description: desc, isError: isError));
+    if (_alerts.length > 50) _alerts.removeAt(0); // 메모리 관리 (최대 50개)
+    notifyListeners();
+  }
+
   // 웹소켓 연결 시작
   void connect() {
     if (_isConnected) return;
@@ -32,21 +54,25 @@ class WebSocketService extends ChangeNotifier {
       _isConnected = true;
       notifyListeners();
 
+      // ... _channel!.stream.listen 내부 수정 ...
       _channel!.stream.listen(
             (message) {
-          final Map<String, dynamic> jsonData = jsonDecode(message);
+          final jsonData = jsonDecode(message);
           final newData = SolarData.fromJson(jsonData);
 
           _currentData = newData;
           _dataHistory.add(newData);
-
-          // 💡 수정됨: newData.power 대신 newData.totalPower(3개 패널의 합)을 사용
           _totalEnergyWh += (newData.totalPower / 3600);
 
-          if (_dataHistory.length > 10000) {
-            _dataHistory.removeAt(0);
+          // 💡 에러 코드 감지 로직 추가
+          if (newData.errCode != 0 && newData.errCode != _lastErrCode) {
+            addAlert('System Error Detected', 'Error Code: ${newData.errCode}', isError: true);
+          } else if (newData.errCode == 0 && _lastErrCode != 0) {
+            addLog('System Recovered', '에러 상태가 해제되었습니다.');
           }
+          _lastErrCode = newData.errCode;
 
+          if (_dataHistory.length > 10000) _dataHistory.removeAt(0);
           notifyListeners();
         },
 

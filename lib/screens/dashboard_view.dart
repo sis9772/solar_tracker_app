@@ -4,6 +4,7 @@ import 'package:provider/provider.dart'; // 💡 Provider 추가
 import '../core/theme.dart';
 import '../services/websocket_service.dart'; // 💡 WebSocketService 추가
 import '../models/solar_data.dart'; // 💡 PanelData 모델 추가
+import 'alerts_logs_view.dart';
 
 class DashboardView extends StatelessWidget {
   const DashboardView({super.key});
@@ -19,7 +20,8 @@ class DashboardView extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(flex: 2, child: _buildSystemAlertCard()),
+              // 💡 수정: context 전달
+              Expanded(flex: 2, child: _buildSystemAlertCard(context)),
               const SizedBox(width: 20),
               Expanded(flex: 3, child: _buildProductionChartCard()),
               const SizedBox(width: 20),
@@ -93,7 +95,19 @@ class DashboardView extends StatelessWidget {
     );
   }
 
-  Widget _buildSystemAlertCard() {
+  // 💡 시스템 알림 카드 (실시간 통합 로그 연동)
+  Widget _buildSystemAlertCard(BuildContext context) {
+    final wsService = context.watch<WebSocketService>();
+
+    // 1. 알림과 로그를 하나의 리스트로 통합
+    List<SystemLog> combinedLogs = [...wsService.alerts, ...wsService.logs];
+
+    // 2. 최신 시간순으로 정렬 (내림차순)
+    combinedLogs.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+    // 3. 카드 공간에 맞춰 상위 4개만 추출
+    final displayLogs = combinedLogs.take(4).toList();
+
     return Container(
       height: 260,
       decoration: BoxDecoration(
@@ -101,12 +115,64 @@ class DashboardView extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
       ),
       padding: const EdgeInsets.all(24),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('시스템 알림', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-          SizedBox(height: 20),
-          Text('SUN TRACKING\nCONNECTION CHECK\nESP32 CONNECT', style: TextStyle(color: Colors.white70, height: 2.0)),
+          const Text('시스템 알림', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 20),
+
+          // 통합 로그 리스트 렌더링
+          Expanded(
+            child: displayLogs.isEmpty
+                ? const Center(
+                child: Text('최신 기록이 없습니다.', style: TextStyle(color: Colors.white54, fontSize: 14))
+            )
+                : ListView.builder(
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: displayLogs.length,
+              itemBuilder: (context, index) {
+                final log = displayLogs[index];
+                // 시간 포맷팅 (예: 09:30:05)
+                final timeStr = '${log.timestamp.hour.toString().padLeft(2, '0')}:${log.timestamp.minute.toString().padLeft(2, '0')}:${log.timestamp.second.toString().padLeft(2, '0')}';
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16.0),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // 상태 표시 점 (에러면 빨간색, 일반이면 연두색)
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: log.isError ? Colors.redAccent : AppTheme.panelGreen,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+
+                      // 로그 내용
+                      Expanded(
+                        child: Text(
+                          log.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: log.isError ? Colors.red[100] : Colors.white,
+                            fontWeight: log.isError ? FontWeight.bold : FontWeight.normal,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+
+                      // 시간 표시
+                      Text(timeStr, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );

@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../core/theme.dart';
+import '../services/websocket_service.dart';
+import '../models/solar_data.dart'; // SystemLog 모델
 
 class AlertsLogsView extends StatelessWidget {
   const AlertsLogsView({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // 탭 구성을 위해 DefaultTabController 사용 (Alerts, Logs 2개 탭)
+    // 💡 Provider로 서비스 연결
+    final wsService = context.watch<WebSocketService>();
+    final alertsList = wsService.alerts;
+    final logsList = wsService.logs;
+
     return DefaultTabController(
       length: 2,
       child: Column(
@@ -21,7 +28,6 @@ class AlertsLogsView extends StatelessWidget {
                 Text('Alerts & Logs', style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 30),
 
-                // 커스텀 디자인된 TabBar
                 Container(
                   height: 45,
                   decoration: BoxDecoration(
@@ -39,10 +45,10 @@ class AlertsLogsView extends StatelessWidget {
                     unselectedLabelColor: AppTheme.textSecondary,
                     labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                     unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 16),
-                    dividerColor: Colors.transparent, // 기본 밑줄 제거
-                    tabs: const [
-                      Tab(text: 'Alerts'),
-                      Tab(text: 'System Logs'),
+                    dividerColor: Colors.transparent,
+                    tabs: [
+                      Tab(text: 'Alerts (${alertsList.length})'), // 개수 표시
+                      Tab(text: 'System Logs (${logsList.length})'),
                     ],
                   ),
                 ),
@@ -54,8 +60,8 @@ class AlertsLogsView extends StatelessWidget {
           Expanded(
             child: TabBarView(
               children: [
-                _buildAlertsList(), // Alerts 탭 내용
-                _buildLogsList(),   // Logs 탭 내용
+                _buildListView(alertsList, isAlertTab: true),
+                _buildListView(logsList, isAlertTab: false),
               ],
             ),
           ),
@@ -64,47 +70,50 @@ class AlertsLogsView extends StatelessWidget {
     );
   }
 
-  // --- 위젯 빌더 ---
+  // 데이터 리스트를 화면에 그리는 통합 함수
+  Widget _buildListView(List<SystemLog> items, {required bool isAlertTab}) {
+    if (items.isEmpty) {
+      return const Center(
+        child: Text('기록된 데이터가 없습니다.', style: TextStyle(color: AppTheme.textSecondary, fontSize: 16)),
+      );
+    }
 
-  // 🚨 Alerts 탭: 경고나 에러 등을 붉은/주황 톤으로 표시하는 리스트
-  Widget _buildAlertsList() {
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-      itemCount: 5, // 더미 개수
+      itemCount: items.length,
       itemBuilder: (context, index) {
-        // 인덱스에 따라 에러/경고 스타일 분기 (레이아웃 확인용)
-        bool isCritical = index % 2 == 0;
+        final item = items[index];
+        // 시간 포맷 (예: 14:30:05)
+        final timeStr = '${item.timestamp.hour.toString().padLeft(2, '0')}:${item.timestamp.minute.toString().padLeft(2, '0')}:${item.timestamp.second.toString().padLeft(2, '0')}';
+
+        // 탭과 에러 여부에 따른 스타일 매핑
+        IconData icon;
+        Color iconColor;
+        Color bgColor;
+
+        if (isAlertTab) {
+          icon = item.isError ? Icons.error_outline : Icons.warning_amber_rounded;
+          iconColor = item.isError ? AppTheme.panelRed : Colors.orange;
+          bgColor = iconColor.withOpacity(0.1);
+        } else {
+          icon = Icons.info_outline;
+          iconColor = AppTheme.primaryBlue;
+          bgColor = AppTheme.primaryBlue.withOpacity(0.1);
+        }
+
         return _buildListItem(
-          title: isCritical ? 'Voltage Drop Detected' : 'Panel Connection Unstable',
-          description: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.',
-          time: '10:${45 - index} AM',
-          icon: isCritical ? Icons.error_outline : Icons.warning_amber_rounded,
-          iconColor: isCritical ? AppTheme.panelRed : Colors.orange,
-          bgColor: isCritical ? AppTheme.panelRed.withOpacity(0.1) : Colors.orange.withOpacity(0.1),
+          title: item.title,
+          description: item.description,
+          time: timeStr,
+          icon: icon,
+          iconColor: iconColor,
+          bgColor: bgColor,
         );
       },
     );
   }
 
-  // 📝 Logs 탭: 일반적인 시스템 동작이나 통신 기록을 파란/회색 톤으로 표시하는 리스트
-  Widget _buildLogsList() {
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-      itemCount: 10, // 더미 개수
-      itemBuilder: (context, index) {
-        return _buildListItem(
-          title: 'WebSocket Data Received',
-          description: 'Payload: { pan: 40, tilt: 35, voltage: 4.9 }',
-          time: '09:${30 - index} AM',
-          icon: Icons.data_object,
-          iconColor: AppTheme.primaryBlue,
-          bgColor: AppTheme.primaryBlue.withOpacity(0.1),
-        );
-      },
-    );
-  }
-
-  // 공통 리스트 아이템 디자인 (카드 형태)
+  // 공통 리스트 아이템 UI
   Widget _buildListItem({
     required String title,
     required String description,
@@ -120,26 +129,16 @@ class AlertsLogsView extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.01),
-            blurRadius: 5,
-            offset: const Offset(0, 2),
-          )
-        ],
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 아이콘 영역
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: bgColor, shape: BoxShape.circle),
             child: Icon(icon, color: iconColor, size: 24),
           ),
           const SizedBox(width: 20),
-
-          // 텍스트 영역 (가운데 확장)
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,11 +150,26 @@ class AlertsLogsView extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 16),
-
-          // 시간 영역 (우측 끝)
           Text(time, style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary, fontWeight: FontWeight.w500)),
         ],
       ),
     );
   }
+}
+
+// (기존 PanelData, SolarData 코드는 그대로 유지) ...
+
+// 💡 새롭게 추가할 로그 데이터 모델
+class SystemLog {
+  final DateTime timestamp;
+  final String title;
+  final String description;
+  final bool isError; // true면 에러(빨간색), false면 일반/경고(파란/노란색)
+
+  SystemLog({
+    required this.timestamp,
+    required this.title,
+    required this.description,
+    this.isError = false,
+  });
 }

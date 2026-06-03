@@ -156,7 +156,7 @@ class _ActionRowItemState extends State<ActionRowItem> {
   bool _isLoading = false; // 버튼 로딩 상태 변수
 
   void _handleRunCommand() async {
-    // 1. 로딩 상태 시작 (버튼 비활성화 및 스피너 표시)
+    // 1. 로딩 상태 시작
     setState(() {
       _isLoading = true;
     });
@@ -170,18 +170,30 @@ class _ActionRowItemState extends State<ActionRowItem> {
       _isLoading = false;
     });
 
-    // 4. 결과를 SnackBar로 화면 하단에 팝업 알림
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(isSuccess
-              ? '✅ [${widget.actionData['title']}] 명령 전송 성공!'
-              : '❌ 명령 전송 실패. ESP32와의 Wi-Fi 연결을 확인하세요.'),
-          backgroundColor: isSuccess ? AppTheme.panelGreen : AppTheme.panelRed,
-          duration: const Duration(seconds: 3),
-        ),
-      );
+    if (!mounted) return;
+
+    // 💡 4. 중앙 로깅 서비스에 기록 추가 (새로 추가된 부분)
+    final wsService = context.read<WebSocketService>();
+    final title = widget.actionData['title'];
+
+    if (isSuccess) {
+      // 성공 시 일반 로그(Logs)에 파란색으로 기록
+      wsService.addLog('Command Sent Success', '[$title] 명령이 기기로 전송되었습니다.');
+    } else {
+      // 실패 시 경고(Alerts)에 빨간색으로 기록
+      wsService.addAlert('Command Failed', '[$title] 전송 실패. 기기 연결 상태를 확인하세요.', isError: true);
     }
+
+    // 5. 결과를 SnackBar로 화면 하단에 팝업 알림 (기존 유지)
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(isSuccess
+            ? '✅ [$title] 명령 전송 성공!'
+            : '❌ 명령 전송 실패. ESP32와의 Wi-Fi 연결을 확인하세요.'),
+        backgroundColor: isSuccess ? AppTheme.panelGreen : AppTheme.panelRed,
+        duration: const Duration(seconds: 3),
+      ),
+    );
   }
 
   @override
