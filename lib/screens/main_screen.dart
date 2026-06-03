@@ -4,9 +4,8 @@ import 'dashboard_view.dart';
 import 'sidebar_widget.dart';
 import 'device_view.dart';
 import 'alerts_logs_view.dart';
-// TODO: 향후 만들어질 페이지들 import
-// import 'statistics_view.dart';
-// import 'setting_view.dart';
+import 'statistics_view.dart';
+import 'setting_view.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -23,8 +22,8 @@ class _MainScreenState extends State<MainScreen> {
     const DashboardView(),
     const DeviceView(),
     const AlertsLogsView(), // 임시
-    const Center(child: Text('Statistics Page Placeholder')), // 임시
-    const Center(child: Text('Setting Page Placeholder')), // 임시
+    const StatisticsView(), // 임시
+    const SettingView(), // 임시
   ];
 
   @override
