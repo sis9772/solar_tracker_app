@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:fl_chart/fl_chart.dart'; // 차트가 필요할 때 사용 (현재 틀만 잡혀있음)
+import 'package:fl_chart/fl_chart.dart';
+import 'package:provider/provider.dart'; // 💡 Provider 추가
 import '../core/theme.dart';
+import '../services/websocket_service.dart'; // 💡 WebSocketService 추가
+import '../models/solar_data.dart'; // 💡 PanelData 모델 추가
 
 class DashboardView extends StatelessWidget {
   const DashboardView({super.key});
@@ -41,21 +44,20 @@ class DashboardView extends StatelessWidget {
           const SizedBox(height: 24),
 
           // 3. 하단 3x3 패널 및 센서 정보 영역
-          // 스크롤 뷰 내에서 높이 충돌이 나지 않도록 Row의 기본 start 정렬을 사용합니다.
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 좌측 3x3 패널 그리드
+              // 좌측 3개의 패널 그리드
               Expanded(
                 flex: 3,
-                child: _buildPanelGrid(),
+                child: _buildPanelGrid(context), // 💡 에러 1번 해결: (context) 추가
               ),
               const SizedBox(width: 24),
 
               // 우측 센서 및 상태 정보 영역
               Expanded(
-                flex: 8,
-                child: _buildSensorInfoCards(),
+                flex: 5,
+                child: _buildSensorInfoCards(context), // 💡 여기도 (context) 추가
               ),
             ],
           )
@@ -104,7 +106,6 @@ class DashboardView extends StatelessWidget {
         children: [
           Text('시스템 알림', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
           SizedBox(height: 20),
-          // 추후 ListView 연동 예정
           Text('SUN TRACKING\nCONNECTION CHECK\nESP32 CONNECT', style: TextStyle(color: Colors.white70, height: 2.0)),
         ],
       ),
@@ -137,100 +138,112 @@ class DashboardView extends StatelessWidget {
     );
   }
 
-  Widget _buildPanelGrid() {
+  // 💡 패널 그리드 (실시간 데이터 연동)
+  Widget _buildPanelGrid(BuildContext context) {
+    // 💡 에러 2번, 3번 해결: 상단에 provider import를 추가하여 해결됨
+    final wsService = context.watch<WebSocketService>();
+    final currentData = wsService.currentData;
+
+    // 데이터가 없으면 임시로 3개의 0 데이터 생성
+    final panels = currentData?.panels ?? [
+      PanelData(voltage: 0, current: 0, power: 0),
+      PanelData(voltage: 0, current: 0, power: 0),
+      PanelData(voltage: 0, current: 0, power: 0),
+    ];
+
     return Container(
-      // 패널이 너무 꽉 차서 커 보이는 것을 막기 위해 안쪽 여백을 넉넉히 줍니다.
       padding: const EdgeInsets.all(32),
       decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withOpacity(0.02),
-                blurRadius: 10,
-                offset: const Offset(0, 4)
-            )
-          ]
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
       ),
       child: Center(
-        child: AspectRatio(
-          aspectRatio: 1.0, // 항상 정사각형 비율 유지
-          // 바깥쪽 전체 모서리만 둥글게 깎아줍니다 (하나의 덩어리처럼 보이게 함)
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                crossAxisSpacing: 0, // 💡 좌우 간격 0으로 연결
-                mainAxisSpacing: 0,  // 💡 상하 간격 0으로 연결
-                childAspectRatio: 1.0,
-              ),
-              itemCount: 9,
-              itemBuilder: (context, index) {
-                // 인덱스별 색상 배분
-                Color bgColor = AppTheme.panelGreen;
-                if (index > 2) bgColor = const Color(0xFFA3D30C);
-                if (index > 5) bgColor = const Color(0xFFE87A14);
-                if (index == 8) bgColor = AppTheme.panelRed;
-
-                return Container(
-                  decoration: BoxDecoration(
-                    color: bgColor,
-                    // 💡 개별 박스의 둥근 모서리는 제거하고, 대신 얇은 흰색 선을 넣어 패널 셀을 구분합니다.
-                    border: Border.all(color: Colors.white.withOpacity(0.3), width: 1.0),
-                  ),
-                  // 박스 크기가 작아질 것을 대비해 패딩과 폰트 사이즈를 소폭 조절했습니다.
-                  padding: const EdgeInsets.all(8.0),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.center, // 가운데 정렬로 통일감 부여
-                    children: [
-                      Text('0.49 W', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 24)),
-                      SizedBox(height: 4),
-                      Text('4.9 V\n100 mA', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 14, height: 1.2)),
-                    ],
-                  ),
-                );
-              },
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 0,
+              mainAxisSpacing: 0,
+              childAspectRatio: 0.8,
             ),
+            itemCount: panels.length, // 실제 들어온 패널 개수(3개)
+            itemBuilder: (context, index) {
+              final panel = panels[index];
+              List<Color> colors = [AppTheme.panelGreen, const Color(0xFFA3D30C), const Color(0xFFE87A14)];
+              Color bgColor = colors[index % colors.length];
+
+              return Container(
+                decoration: BoxDecoration(
+                  color: bgColor,
+                  border: Border.all(color: Colors.white.withOpacity(0.3), width: 1.0),
+                ),
+                padding: const EdgeInsets.all(8.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Text('Panel ${index + 1}', style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Text('${panel.power.toStringAsFixed(2)} W', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20)),
+                    const SizedBox(height: 6),
+                    Text('${panel.voltage.toStringAsFixed(1)} V\n${panel.current.toStringAsFixed(0)} mA',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.3)
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  Widget _buildSensorInfoCards() {
+  // 💡 우측 센서 정보 카드 (실시간 데이터 연동)
+  Widget _buildSensorInfoCards(BuildContext context) {
+    final wsService = context.watch<WebSocketService>();
+    final currentData = wsService.currentData;
+
+    final String tiltStr = currentData != null ? '${currentData.tiltAngle.toStringAsFixed(1)}°' : '--°';
+    final String tempStr = currentData != null ? '${currentData.temperature.toStringAsFixed(1)} °C' : '-- °C';
+    final String panStr = currentData != null ? '${currentData.panAngle.toStringAsFixed(1)}°' : '--°';
+    final String humStr = currentData != null ? '${currentData.humidity.toStringAsFixed(1)} %' : '-- %';
+    final String powerStr = currentData != null ? '${currentData.totalPower.toStringAsFixed(2)} W' : '-- W';
+    final String energyStr = '${wsService.totalEnergyWh.toStringAsFixed(2)} Wh';
+
+    // 💡 에러 해결 부분: .status 대신 .statusText를 사용합니다.
+    final String statusStr = currentData?.statusText ?? '연결 대기';
+
     return Column(
       children: [
-        // 첫 번째 줄 (고도각 / 온도 / 총 생산 전력)
         Row(
           children: [
-            Expanded(flex: 1, child: _buildInfoCard('(극각/양각, Elevation)', '40°')),
+            Expanded(flex: 1, child: _buildInfoCard('(극각/양각, Elevation)', tiltStr)),
             const SizedBox(width: 16),
-            Expanded(flex: 1, child: _buildInfoCard('온도', '27 °C')),
+            Expanded(flex: 1, child: _buildInfoCard('온도', tempStr)),
             const SizedBox(width: 16),
-            Expanded(flex: 2, child: _buildTotalPowerCard()),
+            Expanded(flex: 2, child: _buildTotalPowerCard(energyStr, powerStr)),
           ],
         ),
         const SizedBox(height: 16),
-        // 두 번째 줄 (방위각 / 습도 / 현재 상태)
         Row(
           children: [
-            Expanded(flex: 1, child: _buildInfoCard('(방위각, Azimuth)', '140°')),
+            Expanded(flex: 1, child: _buildInfoCard('(방위각, Azimuth)', panStr)),
             const SizedBox(width: 16),
-            Expanded(flex: 1, child: _buildInfoCard('습도', '65 %')),
+            Expanded(flex: 1, child: _buildInfoCard('습도', humStr)),
             const SizedBox(width: 16),
-            Expanded(flex: 2, child: _buildStatusCard()),
+            Expanded(flex: 2, child: _buildStatusCard(statusStr)), // 💡 statusStr 변수 전달
           ],
         ),
-
       ],
     );
   }
 
-  // 그리드 밸런스를 위한 고정 높이(height: 130) 부여
   Widget _buildInfoCard(String title, String value) {
     return Container(
       height: 130,
@@ -253,7 +266,7 @@ class DashboardView extends StatelessWidget {
     );
   }
 
-  Widget _buildTotalPowerCard() {
+  Widget _buildTotalPowerCard(String totalEnergy, String currentPower) {
     return Container(
       height: 130,
       padding: const EdgeInsets.all(20),
@@ -270,19 +283,19 @@ class DashboardView extends StatelessWidget {
             children: [
               const Text('총 생산 전력', style: TextStyle(fontSize: 13, color: AppTheme.textSecondary, fontWeight: FontWeight.w500)),
               const SizedBox(width: 8),
-              Text('현재 생산 전력', style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
+              Text('현재 생산 전력', style: TextStyle(fontSize: 11, color: Colors.grey)),
             ],
           ),
           const Spacer(),
-          const Text('92 Wh', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
+          Text(totalEnergy, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
           const SizedBox(height: 4),
-          const Text('4.1 W', style: TextStyle(fontSize: 14, color: AppTheme.textSecondary, fontWeight: FontWeight.w500)),
+          Text(currentPower, style: const TextStyle(fontSize: 14, color: AppTheme.textSecondary, fontWeight: FontWeight.w500)),
         ],
       ),
     );
   }
 
-  Widget _buildStatusCard() {
+  Widget _buildStatusCard(String status) {
     return Container(
       height: 130,
       padding: const EdgeInsets.all(20),
@@ -299,13 +312,13 @@ class DashboardView extends StatelessWidget {
           const Spacer(),
           Row(
             children: [
-              const Text('전력 생산 중', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
+              Text(status, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
               const SizedBox(width: 12),
               Container(
                 width: 16,
                 height: 16,
-                decoration: const BoxDecoration(
-                  color: AppTheme.panelGreen,
+                decoration: BoxDecoration(
+                  color: status == '연결 대기' ? Colors.grey : AppTheme.panelGreen,
                   shape: BoxShape.circle,
                 ),
               ),

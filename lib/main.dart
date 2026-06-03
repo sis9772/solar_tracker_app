@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart'; // 추가
 import 'core/theme.dart';
 import 'screens/main_screen.dart';
-
+import 'services/websocket_service.dart'; // 추가
 
 void main() {
-  runApp(const SolarTrackerApp());
+  runApp(
+    // MultiProvider를 통해 서비스 등록
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => WebSocketService()),
+      ],
+      child: const SolarTrackerApp(),
+    ),
+  );
 }
 
 class SolarTrackerApp extends StatelessWidget {
@@ -16,7 +25,6 @@ class SolarTrackerApp extends StatelessWidget {
       title: 'Solar Tracker Dashboard',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      // 임시로 대시보드 스크린을 연결 (나중에 파일로 분리)
       home: const MainScreen(),
     );
   }
