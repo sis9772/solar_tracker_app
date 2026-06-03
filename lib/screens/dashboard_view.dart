@@ -20,12 +20,12 @@ class DashboardView extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 💡 수정: context 전달
               Expanded(flex: 2, child: _buildSystemAlertCard(context)),
               const SizedBox(width: 20),
-              Expanded(flex: 3, child: _buildProductionChartCard()),
+              // 💡 수정: 차트 빌더에 context 전달
+              Expanded(flex: 3, child: _buildProductionChartCard(context)),
               const SizedBox(width: 20),
-              Expanded(flex: 2, child: _buildConsumptionChartCard()),
+              Expanded(flex: 2, child: _buildConsumptionChartCard(context)),
             ],
           ),
           const SizedBox(height: 40),
@@ -178,7 +178,45 @@ class DashboardView extends StatelessWidget {
     );
   }
 
-  Widget _buildProductionChartCard() {
+  // 💡 생산 전력 실시간 라인 차트
+  Widget _buildProductionChartCard(BuildContext context) {
+    final wsService = context.watch<WebSocketService>();
+    final history = wsService.dataHistory;
+
+    // 그래프에 표시할 최대 데이터 개수 (X축)
+    const int maxPoints = 10;
+    List<FlSpot> spots = [];
+
+    // 1. 데이터가 없을 때 0으로 채우기 (바닥을 기는 그래프)
+    if (history.isEmpty) {
+      for (int i = 0; i < maxPoints; i++) {
+        spots.add(FlSpot(i.toDouble(), 0));
+      }
+    } else {
+      // 2. 데이터가 있을 때 최근 데이터 10개 추출
+      if (history.length >= maxPoints) {
+        var recent = history.sublist(history.length - maxPoints);
+        for (int i = 0; i < maxPoints; i++) {
+          spots.add(FlSpot(i.toDouble(), recent[i].totalPower));
+        }
+      } else {
+        // 데이터가 10개 미만이면 왼쪽은 0으로 채우고 오른쪽에 데이터 배치
+        int padCount = maxPoints - history.length;
+        for (int i = 0; i < padCount; i++) {
+          spots.add(FlSpot(i.toDouble(), 0));
+        }
+        for (int i = 0; i < history.length; i++) {
+          spots.add(FlSpot((padCount + i).toDouble(), history[i].totalPower));
+        }
+      }
+    }
+
+    // Y축 최대값 동적 계산 (최소 5W 보장)
+    double maxY = 5.0;
+    for (var spot in spots) {
+      if (spot.y > maxY) maxY = spot.y + 2.0; // 데이터보다 여유 있게 공간 확보
+    }
+
     return Container(
       height: 260,
       padding: const EdgeInsets.all(24),
@@ -187,11 +225,64 @@ class DashboardView extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))]
       ),
-      child: const Text('생산 전력', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppTheme.textPrimary)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('생산 전력 추세', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppTheme.textPrimary)),
+          const SizedBox(height: 20),
+          Expanded(
+            child: LineChart(
+              LineChartData(
+                minY: 0, // 💡 바닥을 0으로 고정
+                maxY: maxY,
+                gridData: FlGridData(
+                  show: true,
+                  drawVerticalLine: false,
+                  getDrawingHorizontalLine: (value) => FlLine(color: Colors.grey.withOpacity(0.2), strokeWidth: 1, dashArray: [5, 5]),
+                ),
+                titlesData: FlTitlesData(
+                  leftTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 30,
+                      getTitlesWidget: (value, meta) => Text('${value.toInt()}W', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 10)),
+                    ),
+                  ),
+                  bottomTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)), // X축 텍스트 숨김
+                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                ),
+                borderData: FlBorderData(show: false),
+                lineBarsData: [
+                  LineChartBarData(
+                    spots: spots,
+                    isCurved: true, // 곡선 처리
+                    color: AppTheme.panelGreen,
+                    barWidth: 3,
+                    isStrokeCapRound: true,
+                    dotData: const FlDotData(show: false), // 꼭짓점 점 숨기기
+                    belowBarData: BarAreaData(
+                      show: true,
+                      gradient: LinearGradient(
+                        colors: [AppTheme.panelGreen.withOpacity(0.3), Colors.transparent],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              // 애니메이션 지속 시간 설정 (데이터가 들어올 때 부드럽게 꿀렁임)
+              curve: Curves.easeInOut,
+              duration: const Duration(milliseconds: 500),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildConsumptionChartCard() {
+  Widget _buildConsumptionChartCard(BuildContext context) {
     return Container(
       height: 260,
       padding: const EdgeInsets.all(24),
@@ -200,7 +291,62 @@ class DashboardView extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))]
       ),
-      child: const Text('소비 전력 분석', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppTheme.textPrimary)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('소비 전력 분석', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppTheme.textPrimary)),
+          const SizedBox(height: 10),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: PieChart(
+                    PieChartData(
+                      sectionsSpace: 4,
+                      centerSpaceRadius: 20, // 도넛 모양 굵기 조절
+                      sections: [
+                        PieChartSectionData(color: const Color(0xFF2B3674), value: 30, title: '30%', radius: 40, titleStyle: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                        PieChartSectionData(color: Colors.orange, value: 15, title: '15%', radius: 45, titleStyle: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                        PieChartSectionData(color: const Color(0xFFB1B8D0), value: 35, title: '35%', radius: 40, titleStyle: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                        PieChartSectionData(color: Colors.purpleAccent, value: 20, title: '20%', radius: 40, titleStyle: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
+                ),
+                // 파이 차트 우측 범례 (Legend)
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _legendItem(const Color(0xFF2B3674), 'Motor'),
+                      const SizedBox(height: 8),
+                      _legendItem(Colors.orange, 'MCU'),
+                      const SizedBox(height: 8),
+                      _legendItem(Colors.purpleAccent, 'Sensor'),
+                      const SizedBox(height: 8),
+                      _legendItem(const Color(0xFFB1B8D0), 'Others'),
+                    ],
+                  ),
+                )
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 파이 차트 범례 아이템 헬퍼
+  Widget _legendItem(Color color, String text) {
+    return Row(
+      children: [
+        Container(width: 12, height: 12, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 8),
+        Text(text, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13, fontWeight: FontWeight.bold)),
+      ],
     );
   }
 
