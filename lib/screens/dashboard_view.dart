@@ -54,7 +54,7 @@ class DashboardView extends StatelessWidget {
 
               // 우측 센서 및 상태 정보 영역
               Expanded(
-                flex: 5,
+                flex: 8,
                 child: _buildSensorInfoCards(),
               ),
             ],
@@ -187,9 +187,9 @@ class DashboardView extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.center, // 가운데 정렬로 통일감 부여
                     children: [
-                      Text('0.49 W', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 32)),
+                      Text('0.49 W', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 24)),
                       SizedBox(height: 4),
-                      Text('4.9 V\n100 mA', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 16, height: 1.2)),
+                      Text('4.9 V\n100 mA', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 14, height: 1.2)),
                     ],
                   ),
                 );
@@ -225,6 +225,7 @@ class DashboardView extends StatelessWidget {
             Expanded(flex: 2, child: _buildStatusCard()),
           ],
         ),
+
       ],
     );
   }

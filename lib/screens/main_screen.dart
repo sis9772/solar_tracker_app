@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import '../core/theme.dart';
 import 'dashboard_view.dart';
 import 'sidebar_widget.dart';
+import 'device_view.dart';
+import 'alerts_logs_view.dart';
 // TODO: 향후 만들어질 페이지들 import
-// import 'device_view.dart';
-// import 'alerts_logs_view.dart';
 // import 'statistics_view.dart';
 // import 'setting_view.dart';
 
@@ -21,8 +21,8 @@ class _MainScreenState extends State<MainScreen> {
   // 사이드바 인덱스에 매칭되는 페이지 리스트
   final List<Widget> _pages = [
     const DashboardView(),
-    const Center(child: Text('Device Page Placeholder')), // 임시
-    const Center(child: Text('Alerts & Logs Page Placeholder')), // 임시
+    const DeviceView(),
+    const AlertsLogsView(), // 임시
     const Center(child: Text('Statistics Page Placeholder')), // 임시
     const Center(child: Text('Setting Page Placeholder')), // 임시
   ];

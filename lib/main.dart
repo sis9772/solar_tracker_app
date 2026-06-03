@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'core/theme.dart';
 import 'screens/main_screen.dart';
 
+
 void main() {
   runApp(const SolarTrackerApp());
 }
